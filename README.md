@@ -96,7 +96,7 @@ Releases are automated with [semantic-release](https://github.com/semantic-relea
 | `feat!:` or `BREAKING CHANGE:` footer | major — x.0.0 |
 | anything else (`chore:`, `docs:`, `ci:`…) | no release |
 
-The pushed tag triggers the image build, which publishes `X.Y.Z` and `X.Y` on ghcr.io and moves `latest`. Pushes to `main` alone build an immutable `sha-<short>` tag and never move `latest`. Pin production deployments to the exact version:
+The same workflow then builds the image, publishing `X.Y.Z` and `X.Y` on ghcr.io and moves `latest`. Pushes to `main` alone build an immutable `sha-<short>` tag and never move `latest`. Pin production deployments to the exact version:
 
 ```yaml
 image: ghcr.io/davidassigbi/litellm-model-sync:0.1.1
