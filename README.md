@@ -58,7 +58,7 @@ docker compose -f docker-compose.dev.yml exec litellm-model-sync python3 main.py
 
 ## Running (prod)
 
-Runs the published registry image; no local build, no volume mount. Set `LMSTUDIO_LITELLM_IMAGE` to your published image:
+Runs the published registry image; no local build, no volume mount. Set `LITELLM_MODEL_SYNC_IMAGE` to your published image:
 
 ```sh
 docker compose -f docker-compose.prod.yml up -d
