@@ -2,7 +2,7 @@
 
 Keeps LiteLLM model lists in sync with local model servers — currently LM Studio and llama-swap, an arbitrary number of each. A single-file Python service that runs as a Docker container, polls the configured sources' APIs and the LiteLLM management API, and reconciles the two.
 
-Sources are configured as a list: `SOURCE_1_TYPE` + `SOURCE_1_BASE_URL` + `SOURCE_1_PREFIX`/`SOURCE_1_TAG`/…, then `SOURCE_2_*`, and so on. The legacy single-source variables (`LMS_BASE_URL`, `LLAMASWAP_BASE_URL`, …) are still honored when no `SOURCE_*` entries are set.
+Sources are configured as a list: `SOURCE_1_TYPE` + `SOURCE_1_BASE_URL` + `SOURCE_1_PREFIX`/`SOURCE_1_TAG`/…, then `SOURCE_2_*`, and so on.
 
 ## What it does each cycle
 
@@ -39,9 +39,7 @@ curl -o .env https://raw.githubusercontent.com/davidassigbi/lmstudio-to-litellm/
 | `SOURCE_N_PREFIX` | no | *(empty)* | Prefix on managed model names; also used for matching |
 | `SOURCE_N_TAG` | no | `<type>-to-litellm` | Tag applied to managed models; also used for matching |
 | `SOURCE_N_API_TOKEN` | no | *(empty)* | Optional server auth token; for llama-swap sources also used as the `api_key` of registered models (empty → `no-key-required`) |
-| `SOURCE_N_CREDENTIAL_NAME` | lmstudio sources | *(empty)* | LiteLLM credential name for this source; falls back to `LITELLM_CREDENTIAL_NAME` |
-| `LMS_BASE_URL` | legacy | *(unset)* | Legacy LM Studio source (used only when no `SOURCE_*` entries exist), with `LMS_API_TOKEN`, `MODEL_PREFIX`, `MODEL_TAG`, `LITELLM_CREDENTIAL_NAME` |
-| `LLAMASWAP_BASE_URL` | legacy | *(unset)* | Legacy llama-swap source (used only when no `SOURCE_*` entries exist), with `LLAMASWAP_API_TOKEN`, `LLAMASWAP_MODEL_PREFIX`, `LLAMASWAP_MODEL_TAG` |
+| `SOURCE_N_CREDENTIAL_NAME` | lmstudio sources | — | LiteLLM credential name for this source (holds its API token); required for `lmstudio` sources |
 | `HTTP_TIMEOUT` | no | `60` | Seconds per HTTP request |
 | `POLL_INTERVAL` | no | `300` | Seconds between cycles |
 | `LOG_LEVEL` | no | `INFO` | Logging level (`DEBUG`, `INFO`, `WARNING`, ...) |

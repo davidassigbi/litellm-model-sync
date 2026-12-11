@@ -9,8 +9,6 @@ Sources are an arbitrary list, one entry per source:
   SOURCE_N_BASE_URL=...   (SOURCE_1_, SOURCE_2_, ...; the list stops at the
                            first entry without a base URL)
   SOURCE_N_PREFIX / SOURCE_N_TAG / SOURCE_N_API_TOKEN / SOURCE_N_CREDENTIAL_NAME
-Legacy single-source variables (LMS_BASE_URL, LLAMASWAP_BASE_URL, ...) are
-still honored when no SOURCE_* entries are configured.
 
 Safety rule: if a source cannot be read (or returns an empty list), that
 source's whole cycle is skipped and nothing is ever deleted.
@@ -41,7 +39,6 @@ def _require_env(name):
 LITELLM_BASE_URL = _require_env("LITELLM_BASE_URL").rstrip("/")
 LITELLM_MASTER_KEY = _require_env("LITELLM_MASTER_KEY")
 LITELLM_HEADERS = {"Authorization": f"Bearer {LITELLM_MASTER_KEY}"}
-LITELLM_CREDENTIAL_NAME = os.environ.get("LITELLM_CREDENTIAL_NAME", "")
 HTTP_TIMEOUT = int(os.environ.get("HTTP_TIMEOUT", "60"))
 POLL_INTERVAL = float(os.environ.get("POLL_INTERVAL", "300"))
 LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO")
@@ -150,11 +147,11 @@ class LMStudioTarget(SyncTarget):
     def __init__(self, base_url, api_token="", model_prefix="", model_tag="",
                  credential_name=""):
         super().__init__(base_url, api_token, model_prefix, model_tag)
-        self.credential_name = credential_name or LITELLM_CREDENTIAL_NAME
+        self.credential_name = credential_name
         if not self.credential_name:
             raise ValueError(
-                "lmstudio: a LiteLLM credential name is required for the LM Studio "
-                "source (SOURCE_N_CREDENTIAL_NAME or LITELLM_CREDENTIAL_NAME)"
+                "lmstudio: SOURCE_N_CREDENTIAL_NAME is required for the LM Studio "
+                "source (name of the LiteLLM credential holding its API token)"
             )
 
     def fetch(self):
@@ -297,9 +294,7 @@ def build_targets():
 
     New style: an arbitrary list SOURCE_1_TYPE/_BASE_URL/_PREFIX/_TAG/
     _API_TOKEN/_CREDENTIAL_NAME, SOURCE_2_*, ... — the list stops at the
-    first entry without a base URL. Legacy style (LMS_BASE_URL /
-    LLAMASWAP_BASE_URL plus their own prefix/tag/token variables) is still
-    honored when no SOURCE_* entries are configured.
+    first entry without a base URL.
     """
     targets = []
 
@@ -328,35 +323,9 @@ def build_targets():
         n += 1
 
     if not targets:
-        # legacy single-source environment variables
-        lms_base = _env("LMS_BASE_URL")
-        if lms_base:
-            targets.append(
-                _make_target(
-                    "lmstudio",
-                    lms_base,
-                    _env("LMS_API_TOKEN"),
-                    _env("MODEL_PREFIX"),
-                    _env("MODEL_TAG"),
-                    LITELLM_CREDENTIAL_NAME,
-                )
-            )
-        ls_base = _env("LLAMASWAP_BASE_URL")
-        if ls_base:
-            targets.append(
-                _make_target(
-                    "llamaswap",
-                    ls_base,
-                    _env("LLAMASWAP_API_TOKEN"),
-                    _env("LLAMASWAP_MODEL_PREFIX"),
-                    _env("LLAMASWAP_MODEL_TAG"),
-                )
-            )
-
-    if not targets:
         sys.stderr.write(
             "error: configure at least one source — SOURCE_1_TYPE + SOURCE_1_BASE_URL "
-            "(new style) or LMS_BASE_URL / LLAMASWAP_BASE_URL (legacy style)\n"
+            "(plus SOURCE_1_PREFIX or SOURCE_1_TAG)\n"
         )
         sys.exit(1)
 
