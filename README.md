@@ -85,9 +85,33 @@ docker run -d --name litellm-model-sync --restart unless-stopped \
 ```
 
 
+## Releases
+
+Images are cut from version tags. From the repo:
+
+```bash
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+Pushing a `v*.*.*` tag builds and pushes these image tags:
+
+| Image tag | Meaning |
+| --- | --- |
+| `0.2.0` | exact release |
+| `0.2` | floating minor — newest patch of that minor line |
+| `latest` | newest release (only moves on tag pushes) |
+
+Pushes to `main` build an immutable `sha-<short>` tag and never move `latest`.
+Pin production deployments to the exact version:
+
+```yaml
+image: ghcr.io/davidassigbi/litellm-model-sync:0.2.0
+```
+
 ## Files
 
 - `main.py` — the sync service (stdlib + `requests`)
-- `Dockerfile` — `python:3.12-slim`, unprivileged user, outbound-only HTTP
+- `Dockerfile` — `python:3.12-alpine`, unprivileged user, outbound-only HTTP
 - `requirements.txt` — runtime dependencies
 - `docker-compose.dev.yml` / `docker-compose.prod.yml` — dev/prod compose files
