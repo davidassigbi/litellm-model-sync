@@ -87,26 +87,19 @@ docker run -d --name litellm-model-sync --restart unless-stopped \
 
 ## Releases
 
-Images are cut from version tags. From the repo:
+Releases are automated with [semantic-release](https://github.com/semantic-release/semantic-release). Every push to `main` analyzes the new conventional commits; if any warrant a release it bumps the version, pushes the `vX.Y.Z` tag and publishes a GitHub Release with changelog:
 
-```bash
-git tag v0.2.0
-git push origin v0.2.0
-```
-
-Pushing a `v*.*.*` tag builds and pushes these image tags:
-
-| Image tag | Meaning |
+| Commit prefix | Bump |
 | --- | --- |
-| `0.2.0` | exact release |
-| `0.2` | floating minor — newest patch of that minor line |
-| `latest` | newest release (only moves on tag pushes) |
+| `fix:` | patch — 0.1.x |
+| `feat:` | minor — 0.x.0 |
+| `feat!:` or `BREAKING CHANGE:` footer | major — x.0.0 |
+| anything else (`chore:`, `docs:`, `ci:`…) | no release |
 
-Pushes to `main` build an immutable `sha-<short>` tag and never move `latest`.
-Pin production deployments to the exact version:
+The pushed tag triggers the image build, which publishes `X.Y.Z` and `X.Y` on ghcr.io and moves `latest`. Pushes to `main` alone build an immutable `sha-<short>` tag and never move `latest`. Pin production deployments to the exact version:
 
 ```yaml
-image: ghcr.io/davidassigbi/litellm-model-sync:0.2.0
+image: ghcr.io/davidassigbi/litellm-model-sync:0.1.1
 ```
 
 ## Files
