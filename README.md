@@ -39,7 +39,7 @@ curl -o .env https://raw.githubusercontent.com/davidassigbi/litellm-model-sync/m
 | `SOURCE_N_PREFIX` | no | *(empty)* | Prefix on managed model names; also used for matching |
 | `SOURCE_N_TAG` | no | `<type>-to-litellm` | Tag applied to managed models; also used for matching |
 | `SOURCE_N_API_TOKEN` | no | *(empty)* | Optional server auth token; for llama-swap sources also used as the `api_key` of registered models (empty → `no-key-required`) |
-| `SOURCE_N_CREDENTIAL_NAME` | lmstudio sources | — | LiteLLM credential name for this source (holds its API token); required for `lmstudio` sources |
+| `SOURCE_N_CREDENTIAL_NAME` | lmstudio, llamaswap | — | LiteLLM credential name for this source; required for `lmstudio`, optional for `llamaswap` (registers models with `litellm_credential_name` instead of an inline api_key) |
 | `HTTP_TIMEOUT` | no | `60` | Seconds per HTTP request |
 | `POLL_INTERVAL` | no | `300` | Seconds between cycles |
 | `LOG_LEVEL` | no | `INFO` | Logging level (`DEBUG`, `INFO`, `WARNING`, ...) |

@@ -197,8 +197,10 @@ class LlamaSwapTarget(SyncTarget):
     name = "llamaswap"
     info_key = "llamaswap_info"
 
-    def __init__(self, base_url, api_token="", model_prefix="", model_tag=""):
+    def __init__(self, base_url, api_token="", model_prefix="", model_tag="",
+                 credential_name=""):
         super().__init__(base_url, api_token, model_prefix, model_tag)
+        self.credential_name = credential_name
         # accept a base URL with or without the /v1 suffix
         if self.base_url.endswith("/v1"):
             self.base_url = self.base_url[: -len("/v1")]
@@ -255,14 +257,19 @@ class LlamaSwapTarget(SyncTarget):
         )
 
     def add_body(self, source_key, info):
+        params = {
+            "model": f"openai/{source_key}",
+            "api_base": self.api_base,
+            "tags": [self.model_tag] if self.model_tag else [],
+        }
+        if self.credential_name:
+            # route through the named LiteLLM credential instead of an inline key
+            params["litellm_credential_name"] = self.credential_name
+        else:
+            params["api_key"] = self.api_token or DEFAULT_OPENAI_COMPAT_API_KEY
         return {
             "model_name": f"{self.model_prefix}{source_key}",
-            "litellm_params": {
-                "model": f"openai/{source_key}",
-                "api_base": self.api_base,
-                "api_key": self.api_token or DEFAULT_OPENAI_COMPAT_API_KEY,
-                "tags": [self.model_tag] if self.model_tag else [],
-            },
+            "litellm_params": params,
             "model_info": {self.info_key: info},
         }
 
@@ -277,15 +284,12 @@ def _env(name):
 def _make_target(stype, base_url, api_token, model_prefix, model_tag,
                  credential_name=""):
     """Build one target from per-source values; raises ValueError on bad config."""
-    kwargs = {}
-    if stype == "lmstudio":
-        kwargs["credential_name"] = credential_name
     return SOURCE_TYPES[stype](
         base_url=base_url,
         api_token=api_token,
         model_prefix=model_prefix,
         model_tag=model_tag or DEFAULT_TAGS[stype],
-        **kwargs,
+        credential_name=credential_name,
     )
 
 
@@ -379,8 +383,10 @@ def delete_model(db_model_id):
         raise RuntimeError(f"POST /model/delete failed (HTTP {status}): {detail}")
 
 
-def update_model(db_model_id, model_name, model_info):
+def update_model(db_model_id, model_name, model_info, litellm_params=None):
     body = {"model_name": model_name, "model_info": model_info}
+    if litellm_params is not None:
+        body["litellm_params"] = litellm_params
     status, payload = http_json(
         "PATCH",
         f"{LITELLM_BASE_URL}/model/{db_model_id}/update",
@@ -392,6 +398,18 @@ def update_model(db_model_id, model_name, model_info):
     else:
         detail = payload if isinstance(payload, str) else json.dumps(payload)
         raise RuntimeError(f"PATCH /model/update failed (HTTP {status}): {detail}")
+
+
+MANAGED_PARAM_KEYS = ("model", "api_base", "tags", "litellm_credential_name")
+
+
+def params_drifted(target, entry, source_key):
+    """True when stored litellm_params differ from what the target would
+    register now, on the fields the app manages. api_key is skipped:
+    LiteLLM omits it from /model/info responses so it cannot be compared."""
+    stored = entry.get("litellm_params") or {}
+    expected = target.add_body(source_key, {})["litellm_params"]
+    return any(stored.get(key) != expected.get(key) for key in MANAGED_PARAM_KEYS)
 
 
 def run_cycle(target):
@@ -453,7 +471,12 @@ def run_cycle(target):
             stored_info = model_info.get(target.info_key, {})
             expected_name = f"{target.model_prefix}{source_key}"
             name_drifted = entry.get("model_name") != expected_name
-            if stored_info == source_models[source_key] and not name_drifted:
+            drift = params_drifted(target, entry, source_key)
+            if (
+                stored_info == source_models[source_key]
+                and not name_drifted
+                and not drift
+            ):
                 continue
             db_model_id = model_info.get("id")
             if not db_model_id:
@@ -464,11 +487,19 @@ def run_cycle(target):
                 )
                 continue
             try:
-                # refresh model_info[info_key] and normalize the name
+                # refresh model_info[info_key], normalize the name, and push
+                # litellm_params when they drifted (e.g. credential change)
                 update_model(
                     db_model_id,
                     expected_name,
                     {**model_info, target.info_key: source_models[source_key]},
+                    litellm_params=(
+                        target.add_body(source_key, source_models[source_key])[
+                            "litellm_params"
+                        ]
+                        if drift
+                        else None
+                    ),
                 )
             except Exception as exc:
                 LOG.error("[%s] failed to update %r: %s", target.name, source_key, exc)
