@@ -1,6 +1,6 @@
 services:
   litellm-model-sync:
-    image: ${LMSTUDIO_LITELLM_IMAGE:-ghcr.io/davidassigbi/litellm-model-sync:latest}
+    image: ${LITELLM_MODEL_SYNC_IMAGE:-ghcr.io/davidassigbi/litellm-model-sync:latest}
     container_name: litellm-model-sync
     restart: unless-stopped
     env_file: .env
