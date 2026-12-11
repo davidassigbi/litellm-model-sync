@@ -4,9 +4,13 @@ Each cycle, for every enabled source, adds missing models, deletes managed
 models that disappeared from the source, and refreshes changed metadata via
 PATCH /model/{id}/update.
 
-Enabled sources:
-- LM Studio    (set LMS_BASE_URL)       — native API, GET /api/v1/models
-- llama-swap  (set LLAMASWAP_BASE_URL)  — OpenAI API, GET /v1/models
+Sources are an arbitrary list, one entry per source:
+  SOURCE_N_TYPE=lmstudio|llamaswap
+  SOURCE_N_BASE_URL=...   (SOURCE_1_, SOURCE_2_, ...; the list stops at the
+                           first entry without a base URL)
+  SOURCE_N_PREFIX / SOURCE_N_TAG / SOURCE_N_API_TOKEN / SOURCE_N_CREDENTIAL_NAME
+Legacy single-source variables (LMS_BASE_URL, LLAMASWAP_BASE_URL, ...) are
+still honored when no SOURCE_* entries are configured.
 
 Safety rule: if a source cannot be read (or returns an empty list), that
 source's whole cycle is skipped and nothing is ever deleted.
@@ -42,8 +46,7 @@ HTTP_TIMEOUT = int(os.environ.get("HTTP_TIMEOUT", "60"))
 POLL_INTERVAL = float(os.environ.get("POLL_INTERVAL", "300"))
 LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO")
 
-DEFAULT_LMS_TAG = "lmstudio-to-litellm"
-DEFAULT_LLAMASWAP_TAG = "llamaswap-to-litellm"
+DEFAULT_TAGS = {"lmstudio": "lmstudio-to-litellm", "llamaswap": "llamaswap-to-litellm"}
 # placeholder api_key for OpenAI-compatible servers that need no auth
 # (same convention as the local-proxy entries in the litellm config)
 DEFAULT_OPENAI_COMPAT_API_KEY = "no-key-required"
@@ -144,11 +147,14 @@ class LMStudioTarget(SyncTarget):
     name = "lmstudio"
     info_key = "lmstudio_info"
 
-    def __init__(self, base_url, api_token="", model_prefix="", model_tag=""):
+    def __init__(self, base_url, api_token="", model_prefix="", model_tag="",
+                 credential_name=""):
         super().__init__(base_url, api_token, model_prefix, model_tag)
-        if not LITELLM_CREDENTIAL_NAME:
+        self.credential_name = credential_name or LITELLM_CREDENTIAL_NAME
+        if not self.credential_name:
             raise ValueError(
-                "lmstudio: LITELLM_CREDENTIAL_NAME is required for the LM Studio source"
+                "lmstudio: a LiteLLM credential name is required for the LM Studio "
+                "source (SOURCE_N_CREDENTIAL_NAME or LITELLM_CREDENTIAL_NAME)"
             )
 
     def fetch(self):
@@ -184,7 +190,7 @@ class LMStudioTarget(SyncTarget):
                 "model": source_key,
                 "custom_llm_provider": "lm_studio",
                 "tags": [self.model_tag] if self.model_tag else [],
-                "litellm_credential_name": LITELLM_CREDENTIAL_NAME,
+                "litellm_credential_name": self.credential_name,
             },
             "model_info": {self.info_key: info},
         }
@@ -264,52 +270,111 @@ class LlamaSwapTarget(SyncTarget):
         }
 
 
+SOURCE_TYPES = {"lmstudio": LMStudioTarget, "llamaswap": LlamaSwapTarget}
+
+
+def _env(name):
+    return os.environ.get(name, "").strip()
+
+
+def _make_target(stype, base_url, api_token, model_prefix, model_tag,
+                 credential_name=""):
+    """Build one target from per-source values; raises ValueError on bad config."""
+    kwargs = {}
+    if stype == "lmstudio":
+        kwargs["credential_name"] = credential_name
+    return SOURCE_TYPES[stype](
+        base_url=base_url,
+        api_token=api_token,
+        model_prefix=model_prefix,
+        model_tag=model_tag or DEFAULT_TAGS[stype],
+        **kwargs,
+    )
+
+
 def build_targets():
-    """Instantiate every enabled sync source from the environment."""
+    """Instantiate every configured sync source from the environment.
+
+    New style: an arbitrary list SOURCE_1_TYPE/_BASE_URL/_PREFIX/_TAG/
+    _API_TOKEN/_CREDENTIAL_NAME, SOURCE_2_*, ... — the list stops at the
+    first entry without a base URL. Legacy style (LMS_BASE_URL /
+    LLAMASWAP_BASE_URL plus their own prefix/tag/token variables) is still
+    honored when no SOURCE_* entries are configured.
+    """
     targets = []
 
-    lms_base = os.environ.get("LMS_BASE_URL", "").strip()
-    if lms_base:
-        targets.append(
-            LMStudioTarget(
-                base_url=lms_base,
-                api_token=os.environ.get("LMS_API_TOKEN", ""),
-                model_prefix=os.environ.get("MODEL_PREFIX", ""),
-                model_tag=os.environ.get("MODEL_TAG", DEFAULT_LMS_TAG),
+    n = 1
+    while True:
+        base_url = _env(f"SOURCE_{n}_BASE_URL")
+        if not base_url:
+            break
+        stype = _env(f"SOURCE_{n}_TYPE").lower()
+        if stype not in SOURCE_TYPES:
+            sys.stderr.write(
+                f"error: SOURCE_{n}_TYPE must be one of "
+                f"{', '.join(sorted(SOURCE_TYPES))} (got {stype!r})\n"
             )
+            sys.exit(1)
+        target = _make_target(
+            stype,
+            base_url,
+            _env(f"SOURCE_{n}_API_TOKEN"),
+            _env(f"SOURCE_{n}_PREFIX"),
+            _env(f"SOURCE_{n}_TAG"),
+            _env(f"SOURCE_{n}_CREDENTIAL_NAME"),
         )
+        target.name = f"{stype}#{n}"
+        targets.append(target)
+        n += 1
 
-    ls_base = os.environ.get("LLAMASWAP_BASE_URL", "").strip()
-    if ls_base:
-        targets.append(
-            LlamaSwapTarget(
-                base_url=ls_base,
-                api_token=os.environ.get("LLAMASWAP_API_TOKEN", ""),
-                model_prefix=os.environ.get("LLAMASWAP_MODEL_PREFIX", ""),
-                model_tag=os.environ.get("LLAMASWAP_MODEL_TAG", DEFAULT_LLAMASWAP_TAG),
+    if not targets:
+        # legacy single-source environment variables
+        lms_base = _env("LMS_BASE_URL")
+        if lms_base:
+            targets.append(
+                _make_target(
+                    "lmstudio",
+                    lms_base,
+                    _env("LMS_API_TOKEN"),
+                    _env("MODEL_PREFIX"),
+                    _env("MODEL_TAG"),
+                    LITELLM_CREDENTIAL_NAME,
+                )
             )
-        )
+        ls_base = _env("LLAMASWAP_BASE_URL")
+        if ls_base:
+            targets.append(
+                _make_target(
+                    "llamaswap",
+                    ls_base,
+                    _env("LLAMASWAP_API_TOKEN"),
+                    _env("LLAMASWAP_MODEL_PREFIX"),
+                    _env("LLAMASWAP_MODEL_TAG"),
+                )
+            )
 
     if not targets:
         sys.stderr.write(
-            "error: set LMS_BASE_URL and/or LLAMASWAP_BASE_URL so at least one source is synced\n"
+            "error: configure at least one source — SOURCE_1_TYPE + SOURCE_1_BASE_URL "
+            "(new style) or LMS_BASE_URL / LLAMASWAP_BASE_URL (legacy style)\n"
         )
         sys.exit(1)
 
-    # two sources must not share (or prefix-overlap) their identity fields,
+    # sources must not share (or prefix-overlap) their identity fields,
     # or each would treat the other's models as stale and delete them
-    if len(targets) == 2:
-        a, b = targets
-        ids_a = [x for x in (a.model_prefix, a.model_tag) if x]
-        ids_b = [x for x in (b.model_prefix, b.model_tag) if x]
-        conflict = any(x.startswith(y) or y.startswith(x) for x in ids_a for y in ids_b)
-        if conflict:
-            sys.stderr.write(
-                "error: the lmstudio and llamaswap sources share a prefix/tag; "
-                "use distinct MODEL_PREFIX/MODEL_TAG and "
-                "LLAMASWAP_MODEL_PREFIX/LLAMASWAP_MODEL_TAG values\n"
-            )
-            sys.exit(1)
+    for i, a in enumerate(targets):
+        for b in targets[i + 1:]:
+            ids_a = [x for x in (a.model_prefix, a.model_tag) if x]
+            ids_b = [x for x in (b.model_prefix, b.model_tag) if x]
+            overlaps = [
+                x for x in ids_a if any(x.startswith(y) or y.startswith(x) for y in ids_b)
+            ]
+            if overlaps:
+                sys.stderr.write(
+                    f"error: sources {a.name!r} and {b.name!r} share or overlap on "
+                    f"{overlaps}; use distinct prefix/tag values per source\n"
+                )
+                sys.exit(1)
 
     return targets
 
@@ -495,7 +560,7 @@ def delete_all_managed(targets, confirm):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="LM Studio / llama-swap -> LiteLLM model sync"
+        description="local model servers (LM Studio, llama-swap, ...) -> LiteLLM model sync"
     )
     parser.add_argument(
         "--once",
