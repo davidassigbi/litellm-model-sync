@@ -1,6 +1,6 @@
 services:
-  lmstudio-to-litellm:
-    image: ${LMSTUDIO_LITELLM_IMAGE:-ghcr.io/davidassigbi/lmstudio-to-litellm:latest}
-    container_name: lmstudio-to-litellm
+  litellm-model-sync:
+    image: ${LMSTUDIO_LITELLM_IMAGE:-ghcr.io/davidassigbi/litellm-model-sync:latest}
+    container_name: litellm-model-sync
     restart: unless-stopped
     env_file: .env

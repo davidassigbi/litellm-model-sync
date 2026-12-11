@@ -1,4 +1,4 @@
-# lmstudio-to-litellm
+# litellm-model-sync
 
 Keeps LiteLLM model lists in sync with local model servers — currently LM Studio and llama-swap, an arbitrary number of each. A single-file Python service that runs as a Docker container, polls the configured sources' APIs and the LiteLLM management API, and reconciles the two.
 
@@ -25,7 +25,7 @@ To remove **all** managed models (across all enabled sources) in one shot — ev
 All configuration is via environment variables. Copy `.env.example` to `.env` in this directory and fill in real values — or fetch the example straight from GitHub:
 
 ```sh
-curl -o .env https://raw.githubusercontent.com/davidassigbi/lmstudio-to-litellm/main/.env.example
+curl -o .env https://raw.githubusercontent.com/davidassigbi/litellm-model-sync/main/.env.example
 ```
 
 `.env` is gitignored (chmod 600) and never committed or baked into the image. Docker Compose reads it automatically, and standalone runs use `--env-file .env`.
@@ -52,8 +52,8 @@ Builds the image locally and mounts this directory into `/app`, so edits to `mai
 
 ```sh
 docker compose -f docker-compose.dev.yml up -d --build
-docker compose -f docker-compose.dev.yml exec lmstudio-to-litellm sh
-docker compose -f docker-compose.dev.yml exec lmstudio-to-litellm python3 main.py --once   # one cycle and exit
+docker compose -f docker-compose.dev.yml exec litellm-model-sync sh
+docker compose -f docker-compose.dev.yml exec litellm-model-sync python3 main.py --once   # one cycle and exit
 ```
 
 ## Running (prod)
@@ -68,20 +68,20 @@ docker compose -f docker-compose.prod.yml up -d
 
 **With a `.env` file (day-to-day):**
 ```sh
-curl -o .env https://raw.githubusercontent.com/davidassigbi/lmstudio-to-litellm/main/.env.example
-docker run -d --name lmstudio-to-litellm --restart unless-stopped \
-  --env-file .env ghcr.io/davidassigbi/lmstudio-to-litellm:latest
+curl -o .env https://raw.githubusercontent.com/davidassigbi/litellm-model-sync/main/.env.example
+docker run -d --name litellm-model-sync --restart unless-stopped \
+  --env-file .env ghcr.io/davidassigbi/litellm-model-sync:latest
 ```
 
 **With env vars inlined (no file at all):** only the required vars shown; optional ones have defaults in `main.py`. Inline secrets land in your shell history, so prefer `.env` for day-to-day use:
 ```sh
-docker run -d --name lmstudio-to-litellm --restart unless-stopped \
+docker run -d --name litellm-model-sync --restart unless-stopped \
   -e SOURCE_1_TYPE=llamaswap \
   -e SOURCE_1_BASE_URL=http://<llamaswap-host>:9292 \
   -e SOURCE_1_PREFIX=lt-ls/ \
   -e LITELLM_BASE_URL=http://localhost:4000 \
   -e LITELLM_MASTER_KEY=sk-... \
-  ghcr.io/davidassigbi/lmstudio-to-litellm:latest
+  ghcr.io/davidassigbi/litellm-model-sync:latest
 ```
 
 

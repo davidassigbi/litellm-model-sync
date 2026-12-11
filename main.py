@@ -1,4 +1,4 @@
-"""lmstudio-to-litellm: keep LiteLLM model lists in sync with local model servers.
+"""litellm-model-sync: keep LiteLLM model lists in sync with local model servers.
 
 Each cycle, for every enabled source, adds missing models, deletes managed
 models that disappeared from the source, and refreshes changed metadata via
@@ -26,7 +26,7 @@ import time
 
 import requests
 
-LOG = logging.getLogger("lmstudio-to-litellm")
+LOG = logging.getLogger("litellm-model-sync")
 
 def _require_env(name):
     value = os.environ.get(name)
@@ -43,7 +43,7 @@ HTTP_TIMEOUT = int(os.environ.get("HTTP_TIMEOUT", "60"))
 POLL_INTERVAL = float(os.environ.get("POLL_INTERVAL", "300"))
 LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO")
 
-DEFAULT_TAGS = {"lmstudio": "lmstudio-to-litellm", "llamaswap": "llamaswap-to-litellm"}
+DEFAULT_TAGS = {"lmstudio": "litellm-model-sync", "llamaswap": "llamaswap-to-litellm"}
 # placeholder api_key for OpenAI-compatible servers that need no auth
 # (same convention as the local-proxy entries in the litellm config)
 DEFAULT_OPENAI_COMPAT_API_KEY = "no-key-required"
@@ -554,7 +554,7 @@ def main():
     logging.basicConfig(
         stream=sys.stdout,
         level=LOG_LEVEL,
-        format="%(asctime)s %(levelname)s lmstudio-to-litellm: %(message)s",
+        format="%(asctime)s %(levelname)s litellm-model-sync: %(message)s",
     )
 
     targets = build_targets()

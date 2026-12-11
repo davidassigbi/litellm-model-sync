@@ -1,7 +1,7 @@
 services:
-  lmstudio-to-litellm:
+  litellm-model-sync:
     build: .
-    container_name: lmstudio-to-litellm
+    container_name: litellm-model-sync
     restart: unless-stopped
     env_file: .env
     volumes:
